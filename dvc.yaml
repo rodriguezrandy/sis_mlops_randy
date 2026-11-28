@@ -1,0 +1,40 @@
+stages:
+  ingest:
+    cmd: python main.py ingest
+    deps: [src/sis_mlops/data/ingestion.py, src/sis_mlops/data/repository.py]
+    params: [config/config.yaml: [data]]
+    outs: [datasets/raw/sis_monthly_raw.parquet]
+    always_changed: true   # la fuente (MinIO) vive fuera de DVC
+
+  validate:
+    cmd: python main.py validate
+    deps: [datasets/raw/sis_monthly_raw.parquet, src/sis_mlops/data/validation.py]
+    params: [config/config.yaml: [validation]]
+    metrics: [reports/validation/validation_report.json: {cache: false}]
+
+  preprocess:
+    cmd: python main.py preprocess
+    deps: [datasets/raw/sis_monthly_raw.parquet, src/sis_mlops/data/preprocessing.py]
+    params: [config/config.yaml: [preprocessing]]
+    outs: [datasets/interim/sis_series.parquet]
+
+  features:
+    cmd: python main.py features
+    deps: [datasets/interim/sis_series.parquet, src/sis_mlops/features]
+    params: [config/config.yaml: [features]]
+    outs: [datasets/processed/sis_features.parquet, datasets/processed/feature_spec.json]
+
+  train:
+    cmd: python main.py train
+    deps: [datasets/processed/sis_features.parquet, src/sis_mlops/training, config/hyperparameters.yaml]
+    params: [config/config.yaml: [model, split]]
+    outs: [models/model_bundle.joblib, models/model.ubj, reports/evaluation/test_predictions.parquet]
+    metrics: [models/metadata.json: {cache: false}]
+
+  evaluate:
+    cmd: python main.py evaluate
+    deps: [reports/evaluation/test_predictions.parquet, src/sis_mlops/training/evaluator.py]
+    metrics: [reports/evaluation/evaluation.json: {cache: false}]
+    plots:
+      - reports/evaluation/holdout_total.png
+      - reports/evaluation/real_vs_prediccion.png

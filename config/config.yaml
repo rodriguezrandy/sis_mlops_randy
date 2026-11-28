@@ -1,0 +1,89 @@
+# Comportamiento del proyecto sis-mlops (versionado en git).
+# Los secretos y datos de conexión van en .env (ver .env.example), nunca aquí.
+
+project:
+  name: sis-mlops
+  random_seed: 42
+
+data:
+  # Fuente de la capa Silver: "minio" o "local". DATA_SOURCE en .env tiene prioridad.
+  source: local
+  bucket: analitica-datos
+  prefix: silver/sis/
+  # Carpeta local con el mismo layout que MinIO (datos sintéticos de `python main.py seed`).
+  local_silver_dir: datasets/synthetic/silver/sis
+  file_suffix: .parquet
+  ignore_patterns: ["_SUCCESS", "_delta_log"]
+  max_workers: 8
+  # Proyección de columnas: solo 7 de las 21 columnas de Silver.
+  read_columns: [ano, mes, region, nivel_eess, sexo, grupo_edad, atenciones]
+  group_columns: [ano, mes, region, nivel_eess, sexo, grupo_edad]
+  target: atenciones
+  series_keys: [region, nivel_eess]
+  valid_niveles: ["0", "I", "II", "III"]
+
+paths:
+  raw: datasets/raw/sis_monthly_raw.parquet
+  interim: datasets/interim/sis_series.parquet
+  processed: datasets/processed/sis_features.parquet
+  models_dir: models
+  registry_dir: models/registry
+  reports_dir: reports
+  experiments_dir: experiments
+  logs_dir: logs
+
+validation:
+  max_null_ratio: 0.05
+  min_periods: 24
+  fail_on_error: true
+
+preprocessing:
+  fill_missing_months: true
+  # El último mes se considera incompleto si su total < ratio × mediana de los meses previos.
+  incomplete_month_ratio: 0.6
+  incomplete_lookback: 6
+  outliers:
+    method: iqr
+    k: 3.0
+
+features:
+  lags: [1, 2, 3, 6, 12]
+  rolling_windows: [3, 6, 12]
+  ewm_alpha: 0.3
+  # Meses mínimos de historia para que una fila entre al entrenamiento.
+  min_history: 12
+
+split:
+  validation_months: 6
+  test_months: 6
+
+model:
+  # Patrón Strategy: xgboost | random_forest
+  algorithm: xgboost
+  use_optimized_params: true
+  early_stopping_rounds: 50
+  retrain_on_full_history: true
+
+optimization:
+  n_trials: 30
+  n_splits: 3
+  timeout_seconds: null
+
+registry:
+  metric: wape
+  # Mejora relativa mínima para promover un challenger a champion (0.0 = cualquier mejora).
+  min_improvement: 0.0
+  mlflow_experiment: sis-mlops
+  mlflow_model_name: sis-mlops-forecaster
+
+inference:
+  default_horizon: 3
+  max_horizon: 24
+
+monitoring:
+  window_months: 6
+  psi_threshold: 0.2
+  ks_pvalue: 0.05
+  drift_share_threshold: 0.3
+  degradation_tolerance: 0.2
+  features: [lag_1, lag_12, rolling_mean_3, rolling_mean_12, ewm_mean]
