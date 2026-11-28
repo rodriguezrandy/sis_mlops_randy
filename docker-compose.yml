@@ -1,5 +1,6 @@
-# Un único servidor (Contabo, Ubuntu 24.04, /u01/sis-mlops) donde MinIO YA corre como
-# servicio systemd en el host. Los contenedores llegan a él por host.docker.internal.
+# VPS donde MinIO (minio_storage, :9000) y MLflow (mlflow_server, :5000) YA corren como
+# contenedores de otro compose con puertos publicados en el host. sis-mlops llega a ellos
+# por host.docker.internal (host-gateway). Credenciales solo en .env del servidor.
 # Todos los puertos se publican solo en 127.0.0.1 (acceso por túnel SSH / Kong).
 
 x-app: &app
@@ -9,7 +10,7 @@ x-app: &app
   environment:
     SIS_MLOPS_HOME: /app
     MINIO_ENDPOINT: ${MINIO_ENDPOINT_DOCKER:-host.docker.internal:9000}
-    MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI_DOCKER:-http://mlflow:5000}
+    MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI_DOCKER:-http://host.docker.internal:5000}
   extra_hosts:
     - "host.docker.internal:host-gateway"
   volumes:
@@ -41,6 +42,8 @@ services:
       context: .
       dockerfile: docker/mlflow.Dockerfile
     container_name: sis-mlops-mlflow
+    # Solo si NO hay un MLflow ya corriendo (el VPS ya tiene mlflow_server en :5000).
+    profiles: ["own-mlflow"]
     env_file: .env
     environment:
       MLFLOW_S3_ENDPOINT_URL: ${MLFLOW_S3_ENDPOINT_URL:-http://host.docker.internal:9000}
@@ -54,7 +57,7 @@ services:
     volumes:
       - ./mlruns:/mlflow
     ports:
-      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:5001:5000"
     restart: unless-stopped
 
   airflow:
@@ -67,7 +70,7 @@ services:
     environment:
       SIS_MLOPS_HOME: /opt/sis-mlops
       MINIO_ENDPOINT: ${MINIO_ENDPOINT_DOCKER:-host.docker.internal:9000}
-      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI_DOCKER:-http://mlflow:5000}
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI_DOCKER:-http://host.docker.internal:5000}
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/sis-mlops/airflow/dags
     extra_hosts:
