@@ -22,12 +22,15 @@ def setup_logging(level: str = "INFO", log_dir: str | Path | None = "logs") -> N
     root.addHandler(console)
     if log_dir is not None:
         path = Path(log_dir)
-        path.mkdir(parents=True, exist_ok=True)
-        file_handler = RotatingFileHandler(
-            path / "sis_mlops.log", maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"
-        )
-        file_handler.setFormatter(formatter)
-        root.addHandler(file_handler)
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            file_handler = RotatingFileHandler(
+                path / "sis_mlops.log", maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"
+            )
+            file_handler.setFormatter(formatter)
+            root.addHandler(file_handler)
+        except OSError as exc:  # p. ej. volumen montado sin permisos de escritura
+            root.warning("No se puede escribir en %s (%s): solo log por consola", path, exc)
     for noisy in ("urllib3", "matplotlib", "optuna", "PIL"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     _configured = True

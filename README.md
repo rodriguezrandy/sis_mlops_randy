@@ -59,6 +59,8 @@ Dockerfile · docker-compose.yml · dvc.yaml · .gitlab-ci.yml · .pre-commit-co
 
 ```bash
 cp .env.example .env    # completar credenciales
+mkdir -p datasets models reports experiments logs mlruns
+chown -R 1000:1000 datasets models reports experiments logs mlruns   # el contenedor corre como uid 1000
 docker compose build api
 docker compose run --rm trainer pipeline --eda
 docker compose up -d api mlflow
